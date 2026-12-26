@@ -1,0 +1,6 @@
+{
+  "name": "Sandrover 2027 Simulator",
+  "description": "Interactive 3D physics simulator and bot design workbench for the Kshitij 2027 Sandrover competition arena, featuring all five official hurdles, real-time aggregate spilling, and compliance checks.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
