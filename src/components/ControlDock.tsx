@@ -12,6 +12,7 @@ import {
   Play,
   RotateCcw,
   Save,
+  Video,
 } from 'lucide-react';
 import {
   BOT_PRESETS,
@@ -65,6 +66,7 @@ interface ControlDockProps {
 
 const CAMERA_OPTIONS: { id: CameraPreset; label: string }[] = [
   { id: 'overview', label: 'Arena Overview' },
+  { id: 'chase', label: 'GTA Chase' },
   { id: 'follow', label: 'Follow Rover' },
   { id: 'side', label: 'Side Profile' },
   { id: 'hurdle', label: 'Hurdle Close-Up' },
@@ -226,6 +228,23 @@ export const ControlDock: React.FC<ControlDockProps> = ({
                       Manual (WASD)
                     </button>
                   </div>
+
+                  {/* Quick GTA Chase Cam Toggle */}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onSetCameraPreset(cameraPreset === 'chase' ? 'overview' : 'chase')
+                    }
+                    className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-sm border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      cameraPreset === 'chase'
+                        ? 'bg-[#e05a1a] border-[#e05a1a] text-white'
+                        : 'bg-white/8 border-white/12 text-slate-200 hover:bg-white/14'
+                    }`}
+                    title="Toggle close rear GTA-style chase camera (C)"
+                  >
+                    <Video className="w-3.5 h-3.5" />
+                    <span>GTA Cam</span>
+                  </button>
 
                   {/* Round Mode */}
                   <div className="flex items-center bg-black/30 p-0.5 rounded-sm border border-white/10">

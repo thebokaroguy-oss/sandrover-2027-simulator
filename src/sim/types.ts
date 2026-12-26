@@ -3,6 +3,7 @@ export type DriveLayout = '4wd' | '6wd';
 export type ChassisMaterial = 'plywood' | 'pvc' | 'composite';
 export type TireCompound = 'rubber' | 'knobby' | 'silicone';
 export type CameraPreset =
+  | 'chase'
   | 'follow'
   | 'overview'
   | 'side'

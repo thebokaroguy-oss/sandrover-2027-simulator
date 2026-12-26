@@ -1081,6 +1081,22 @@ export class SandroverEngine {
     const rz = Math.cos(yaw);
 
     switch (this.cameraPreset) {
+      case 'chase': {
+        // GTA-style tight low rear chase camera aligned with the rover's actual heading
+        const chaseYaw = this.autopilot ? yaw : this.headingYaw;
+        const cfx = Math.cos(chaseYaw);
+        const cfz = -Math.sin(chaseYaw);
+        const speedPull = Math.min(0.18, Math.abs(this.v) * 0.16);
+        const backDist = 0.76 + speedPull;
+        const pitchLift = THREE.MathUtils.clamp(-_centerSample.tangent.y * 0.28, -0.06, 0.14);
+        outTarget.set(rPos.x + cfx * 0.56, rPos.y + 0.19, rPos.z + cfz * 0.56);
+        outPos.set(
+          rPos.x - cfx * backDist,
+          rPos.y + 0.34 + pitchLift,
+          rPos.z - cfz * backDist,
+        );
+        break;
+      }
       case 'overview':
         outTarget.set(6.8, 0.2, -0.5);
         outPos.set(6.2, 6.2, 11.4);
@@ -1200,19 +1216,20 @@ export class SandroverEngine {
 
     // Smooth camera tracking or transition glide
     if (
+      this.cameraPreset === 'chase' ||
       this.cameraPreset === 'follow' ||
       this.cameraPreset === 'side' ||
       this.cameraPreset === 'front'
     ) {
       if (this.cameraTransitionActive || this.running) {
         this.computeCameraGoal(_camPosGoal, _camTargetGoal);
-        const lambda = 4.8;
+        const lambda = this.cameraPreset === 'chase' ? 7.2 : 4.8;
         this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, _camPosGoal.x, lambda, rawDt);
         this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, _camPosGoal.y, lambda, rawDt);
         this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, _camPosGoal.z, lambda, rawDt);
-        this.controls.target.x = THREE.MathUtils.damp(this.controls.target.x, _camTargetGoal.x, lambda * 1.4, rawDt);
-        this.controls.target.y = THREE.MathUtils.damp(this.controls.target.y, _camTargetGoal.y, lambda * 1.4, rawDt);
-        this.controls.target.z = THREE.MathUtils.damp(this.controls.target.z, _camTargetGoal.z, lambda * 1.4, rawDt);
+        this.controls.target.x = THREE.MathUtils.damp(this.controls.target.x, _camTargetGoal.x, lambda * 1.5, rawDt);
+        this.controls.target.y = THREE.MathUtils.damp(this.controls.target.y, _camTargetGoal.y, lambda * 1.5, rawDt);
+        this.controls.target.z = THREE.MathUtils.damp(this.controls.target.z, _camTargetGoal.z, lambda * 1.5, rawDt);
         if (this.camera.position.distanceTo(_camPosGoal) < 0.02 && !this.running) {
           this.cameraTransitionActive = false;
         }
@@ -1232,6 +1249,16 @@ export class SandroverEngine {
       ) {
         this.cameraTransitionActive = false;
       }
+    }
+
+    // Dynamic FOV widening for GTA chase feel at speed
+    const targetFov =
+      this.cameraPreset === 'chase'
+        ? 46 + Math.min(8, Math.abs(this.v) * 8)
+        : 42;
+    if (Math.abs(this.camera.fov - targetFov) > 0.05) {
+      this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 6, rawDt);
+      this.camera.updateProjectionMatrix();
     }
 
     this.controls.update();

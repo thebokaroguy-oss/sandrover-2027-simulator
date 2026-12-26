@@ -103,7 +103,7 @@ export default function App() {
     };
   }, []);
 
-  // Keyboard shortcut 'H' to toggle dock visibility (Zen cinema mode)
+  // Keyboard shortcuts: 'H' toggles dock, 'R' resets run, 'C' toggles GTA chase camera
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
@@ -111,6 +111,12 @@ export default function App() {
         setDockCollapsed((prev) => !prev);
       } else if (e.key === 'r' || e.key === 'R') {
         engineRef.current?.resetRun(false);
+      } else if (e.key === 'c' || e.key === 'C') {
+        setCameraPreset((prev) => {
+          const next: CameraPreset = prev === 'chase' ? 'overview' : 'chase';
+          engineRef.current?.setCameraPreset(next);
+          return next;
+        });
       }
     };
     window.addEventListener('keydown', onKey);
