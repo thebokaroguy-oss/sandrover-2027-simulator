@@ -1,8 +1,13 @@
 import React, { useState } from 'react';
 import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
   ChevronDown,
   ChevronUp,
   Hand,
+  Octagon,
   Pause,
   Play,
   RotateCcw,
@@ -55,6 +60,7 @@ interface ControlDockProps {
   onSetOverlays: (o: OverlayFlags) => void;
   onUpdateBotConfig: (cfg: BotConfig) => void;
   onSavePreset: (cfg: BotConfig) => void;
+  onManualInput: (input: Partial<{ throttle: number; steer: number; brake: boolean }>) => void;
 }
 
 const CAMERA_OPTIONS: { id: CameraPreset; label: string }[] = [
@@ -89,6 +95,7 @@ export const ControlDock: React.FC<ControlDockProps> = ({
   onSetOverlays,
   onUpdateBotConfig,
   onSavePreset,
+  onManualInput,
 }) => {
   const [activeTab, setActiveTab] = useState<DockTab>('drive');
 
@@ -257,6 +264,96 @@ export const ControlDock: React.FC<ControlDockProps> = ({
                       </button>
                     ))}
                   </div>
+                </div>
+              </div>
+
+              {/* Manual Steering & Throttle Controls */}
+              <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-white/10">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[11px] text-slate-400 mr-1 whitespace-nowrap shrink-0">
+                    Steer:
+                  </span>
+                  <button
+                    type="button"
+                    onPointerDown={(e) => {
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      onManualInput({ steer: -1 });
+                    }}
+                    onPointerUp={() => onManualInput({ steer: 0 })}
+                    onPointerCancel={() => onManualInput({ steer: 0 })}
+                    onLostPointerCapture={() => onManualInput({ steer: 0 })}
+                    className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-slate-100 bg-white/8 hover:bg-white/16 active:bg-[#e05a1a] border border-white/14 rounded-sm transition-colors cursor-pointer whitespace-nowrap shrink-0 touch-none select-none"
+                    aria-label="Steer Left"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Left</span>
+                  </button>
+                  <button
+                    type="button"
+                    onPointerDown={(e) => {
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      onManualInput({ steer: 1 });
+                    }}
+                    onPointerUp={() => onManualInput({ steer: 0 })}
+                    onPointerCancel={() => onManualInput({ steer: 0 })}
+                    onLostPointerCapture={() => onManualInput({ steer: 0 })}
+                    className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-slate-100 bg-white/8 hover:bg-white/16 active:bg-[#e05a1a] border border-white/14 rounded-sm transition-colors cursor-pointer whitespace-nowrap shrink-0 touch-none select-none"
+                    aria-label="Steer Right"
+                  >
+                    <span>Right</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[11px] text-slate-400 mr-1 whitespace-nowrap shrink-0">
+                    Drive:
+                  </span>
+                  <button
+                    type="button"
+                    onPointerDown={(e) => {
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      onManualInput({ throttle: 1, brake: false });
+                    }}
+                    onPointerUp={() => onManualInput({ throttle: 0 })}
+                    onPointerCancel={() => onManualInput({ throttle: 0 })}
+                    onLostPointerCapture={() => onManualInput({ throttle: 0 })}
+                    className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-slate-100 bg-white/8 hover:bg-white/16 active:bg-[#e05a1a] border border-white/14 rounded-sm transition-colors cursor-pointer whitespace-nowrap shrink-0 touch-none select-none"
+                    aria-label="Forward"
+                  >
+                    <ArrowUp className="w-3.5 h-3.5" />
+                    <span>Forward</span>
+                  </button>
+                  <button
+                    type="button"
+                    onPointerDown={(e) => {
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      onManualInput({ throttle: -0.8, brake: false });
+                    }}
+                    onPointerUp={() => onManualInput({ throttle: 0 })}
+                    onPointerCancel={() => onManualInput({ throttle: 0 })}
+                    onLostPointerCapture={() => onManualInput({ throttle: 0 })}
+                    className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-slate-100 bg-white/8 hover:bg-white/16 active:bg-[#e05a1a] border border-white/14 rounded-sm transition-colors cursor-pointer whitespace-nowrap shrink-0 touch-none select-none"
+                    aria-label="Reverse"
+                  >
+                    <ArrowDown className="w-3.5 h-3.5" />
+                    <span>Reverse</span>
+                  </button>
+                  <button
+                    type="button"
+                    onPointerDown={(e) => {
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      onManualInput({ brake: true, throttle: 0 });
+                    }}
+                    onPointerUp={() => onManualInput({ brake: false })}
+                    onPointerCancel={() => onManualInput({ brake: false })}
+                    onLostPointerCapture={() => onManualInput({ brake: false })}
+                    className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-red-200 bg-red-500/15 hover:bg-red-500/25 active:bg-red-600 border border-red-400/30 rounded-sm transition-colors cursor-pointer whitespace-nowrap shrink-0 touch-none select-none"
+                    aria-label="Brake"
+                  >
+                    <Octagon className="w-3.5 h-3.5" />
+                    <span>Brake</span>
+                  </button>
                 </div>
               </div>
 

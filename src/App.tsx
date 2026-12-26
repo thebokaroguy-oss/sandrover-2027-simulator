@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from 'lucide-react';
 import { ControlDock } from './components/ControlDock';
 import { SandroverEngine } from './sim/engine';
 import {
@@ -178,6 +179,13 @@ export default function App() {
     [savedPresets],
   );
 
+  const handleManualInput = useCallback(
+    (input: Partial<{ throttle: number; steer: number; brake: boolean }>) => {
+      engineRef.current?.setManualInput(input);
+    },
+    [],
+  );
+
   const progressPct = Math.min(100, (telemetry.progressS / telemetry.totalLengthS) * 100);
   const sandPct = Math.max(0, (telemetry.sandRemainingG / SAND_LOAD_G) * 100);
 
@@ -306,7 +314,75 @@ export default function App() {
         onSetOverlays={handleSetOverlays}
         onUpdateBotConfig={handleUpdateBotConfig}
         onSavePreset={handleSavePreset}
+        onManualInput={handleManualInput}
       />
+
+      {/* Compact Floating Left/Right & Drive Pads when dock is collapsed */}
+      {dockCollapsed && (
+        <>
+          <div className="fixed bottom-5 left-5 z-20 flex items-center gap-2">
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                handleManualInput({ steer: -1 });
+              }}
+              onPointerUp={() => handleManualInput({ steer: 0 })}
+              onPointerCancel={() => handleManualInput({ steer: 0 })}
+              onLostPointerCapture={() => handleManualInput({ steer: 0 })}
+              className="w-12 h-12 flex items-center justify-center bg-[#11171f]/90 hover:bg-[#1e2936] active:bg-[#e05a1a] text-white border border-white/18 rounded-md shadow-lg cursor-pointer touch-none select-none"
+              aria-label="Steer Left"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                handleManualInput({ steer: 1 });
+              }}
+              onPointerUp={() => handleManualInput({ steer: 0 })}
+              onPointerCancel={() => handleManualInput({ steer: 0 })}
+              onLostPointerCapture={() => handleManualInput({ steer: 0 })}
+              className="w-12 h-12 flex items-center justify-center bg-[#11171f]/90 hover:bg-[#1e2936] active:bg-[#e05a1a] text-white border border-white/18 rounded-md shadow-lg cursor-pointer touch-none select-none"
+              aria-label="Steer Right"
+            >
+              <ArrowRight className="w-5 h-5" />
+            </button>
+          </div>
+
+          <div className="fixed bottom-5 right-5 z-20 flex flex-col items-center gap-2">
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                handleManualInput({ throttle: 1, brake: false });
+              }}
+              onPointerUp={() => handleManualInput({ throttle: 0 })}
+              onPointerCancel={() => handleManualInput({ throttle: 0 })}
+              onLostPointerCapture={() => handleManualInput({ throttle: 0 })}
+              className="w-12 h-12 flex items-center justify-center bg-[#11171f]/90 hover:bg-[#1e2936] active:bg-[#e05a1a] text-white border border-white/18 rounded-md shadow-lg cursor-pointer touch-none select-none"
+              aria-label="Drive Forward"
+            >
+              <ArrowUp className="w-5 h-5" />
+            </button>
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                handleManualInput({ throttle: -0.8, brake: false });
+              }}
+              onPointerUp={() => handleManualInput({ throttle: 0 })}
+              onPointerCancel={() => handleManualInput({ throttle: 0 })}
+              onLostPointerCapture={() => handleManualInput({ throttle: 0 })}
+              className="w-12 h-12 flex items-center justify-center bg-[#11171f]/90 hover:bg-[#1e2936] active:bg-[#e05a1a] text-white border border-white/18 rounded-md shadow-lg cursor-pointer touch-none select-none"
+              aria-label="Drive Reverse"
+            >
+              <ArrowDown className="w-5 h-5" />
+            </button>
+          </div>
+        </>
+      )}
     </div>
   );
 }

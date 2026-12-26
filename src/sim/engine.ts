@@ -127,7 +127,8 @@ export class SandroverEngine {
   private s = 0.25;
   private d = 0; // lateral offset inside 60 cm track
   private v = 0; // longitudinal speed m/s
-  private vLat = 0; // lateral speed m/s
+  private vLat = 0; // lateral speed m/s (used in autopilot)
+  private headingYaw = 0; // true world heading in radians (CCW around +Y, 0 = +X)
   private steerCmd = 0;
   private wheelSpinRad = 0;
   private prevAccelLong = 0;
@@ -164,8 +165,11 @@ export class SandroverEngine {
   private lastPowerW = 0;
   private stallTimer = 0;
 
-  // Keyboard inputs
+  // Keyboard & pointer drive inputs
   private keys = new Set<string>();
+  private manualInput = { throttle: 0, steer: 0, brake: false };
+  private steerYawQuat = new THREE.Quaternion();
+  private steerUpAxis = new THREE.Vector3(0, 1, 0);
 
   // Particles
   private spillMesh: THREE.InstancedMesh;
@@ -361,6 +365,27 @@ export class SandroverEngine {
         e.preventDefault();
       }
       this.keys.add(code);
+      if (
+        code === 'KeyW' ||
+        code === 'ArrowUp' ||
+        code === 'KeyS' ||
+        code === 'ArrowDown' ||
+        code === 'KeyA' ||
+        code === 'ArrowLeft' ||
+        code === 'KeyD' ||
+        code === 'ArrowRight'
+      ) {
+        if (this.autopilot && !this.finished) {
+          this.autopilot = false;
+          this.headingYaw = _centerSample.yawRad;
+          this.vLat = 0;
+          this.running = true;
+          this.emitTelemetry();
+        } else if (!this.running && !this.finished) {
+          this.running = true;
+          this.emitTelemetry();
+        }
+      }
     };
     this.onKeyUpBound = (e) => this.keys.delete(e.code);
     this.onResizeBound = () => this.handleResize();
@@ -404,8 +429,35 @@ export class SandroverEngine {
   }
 
   public setAutopilot(auto: boolean): void {
+    if (this.autopilot && !auto) {
+      // Seamless handoff: freeze current track heading as starting manual heading
+      this.headingYaw = _centerSample.yawRad;
+      this.vLat = 0;
+    }
     this.autopilot = auto;
     this.emitTelemetry();
+  }
+
+  public setManualInput(partial: Partial<{ throttle: number; steer: number; brake: boolean }>): void {
+    Object.assign(this.manualInput, partial);
+    const hasActiveDrive =
+      this.manualInput.throttle !== 0 ||
+      this.manualInput.steer !== 0 ||
+      this.manualInput.brake;
+    if (hasActiveDrive && !this.finished) {
+      let changed = false;
+      if (this.autopilot) {
+        this.autopilot = false;
+        this.headingYaw = _centerSample.yawRad;
+        this.vLat = 0;
+        changed = true;
+      }
+      if (!this.running) {
+        this.running = true;
+        changed = true;
+      }
+      if (changed) this.emitTelemetry();
+    }
   }
 
   public setSpeedMult(mult: number): void {
@@ -456,6 +508,9 @@ export class SandroverEngine {
     this.d = 0;
     this.v = 0;
     this.vLat = 0;
+    this.steerCmd = 0;
+    sampleTrack(this.s, 0, this.seesawAngleRad, 0, 0, this.roundMode === 'round2', _centerSample);
+    this.headingYaw = _centerSample.yawRad;
     this.finished = false;
     this.stalled = false;
     this.stallTimer = 0;
@@ -493,6 +548,8 @@ export class SandroverEngine {
     this.vLat = 0;
     this.v = 0.22;
     this.s = Math.min(TOTAL_TRACK_S - 0.2, this.s + 0.22);
+    sampleTrack(this.s, 0, this.seesawAngleRad, this.bridgeSagM, this.bridgeSwayRad, this.roundMode === 'round2', _centerSample);
+    this.headingYaw = _centerSample.yawRad;
     this.stalled = false;
     this.stallTimer = 0;
     this.syncRoverTransform(0);
@@ -509,6 +566,8 @@ export class SandroverEngine {
     this.d = 0;
     this.v = 0;
     this.vLat = 0;
+    this.headingYaw = 0;
+    this.steerCmd = 0;
     this.wheelSpinRad = 0;
     this.seesawAngleRad = SEESAW_MAX_ANGLE_RAD;
     this.seesawVelRad = 0;
@@ -613,13 +672,17 @@ export class SandroverEngine {
         if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) throttle = -0.8;
         if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) steerInput = -1;
         if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) steerInput = 1;
-        if (this.keys.has('Space')) {
+
+        if (this.manualInput.throttle !== 0) throttle = this.manualInput.throttle;
+        if (this.manualInput.steer !== 0) steerInput = this.manualInput.steer;
+
+        if (this.keys.has('Space') || this.manualInput.brake) {
           throttle = 0;
           this.v *= Math.max(0, 1 - dt * 8);
         }
       }
     }
-    this.steerCmd = THREE.MathUtils.damp(this.steerCmd, steerInput, 8, dt);
+    this.steerCmd = THREE.MathUtils.damp(this.steerCmd, steerInput, 9, dt);
 
     // Current surface properties
     const massKg = analysis.totalBotMassKg + this.sandRemainingG / 1000;
@@ -723,19 +786,43 @@ export class SandroverEngine {
       this.stalled = false;
     }
 
-    // Update track position s & lateral offset d
-    this.s = THREE.MathUtils.clamp(this.s + this.v * dt, 0.15, TOTAL_TRACK_S - 0.18);
-
-    // Lateral forces (banked circle side slope pull + manual steering)
-    const bankPullLat = -GRAVITY * Math.sin(_centerSample.rollRad) * 0.42;
-    const steerForce = this.steerCmd * 1.1 * (0.2 + Math.abs(this.v));
-    const accelLat = bankPullLat + steerForce - this.vLat * 5.2;
-    this.vLat += accelLat * dt;
-    this.d += this.vLat * dt;
-
-    // Keep wheels within raised arena curbs (with subtle wall rub slowdown)
+    // Update track position s, lateral offset d, and heading
     const maxD = Math.max(0.05, 0.29 - this.botConfig.widthCm / 200);
-    if (Math.abs(this.d) > maxD) {
+    let accelLat = 0;
+    if (this.autopilot) {
+      // Automatic mode follows track centerline and corrects for curve bank slope
+      this.s = THREE.MathUtils.clamp(this.s + this.v * dt, 0.15, TOTAL_TRACK_S - 0.18);
+      const bankPullLat = -GRAVITY * Math.sin(_centerSample.rollRad) * 0.42;
+      const steerForce = this.steerCmd * 1.45 * (0.28 + Math.abs(this.v));
+      accelLat = bankPullLat + steerForce - this.vLat * 5.6;
+      this.vLat += accelLat * dt;
+      this.d += this.vLat * dt;
+      this.headingYaw = _centerSample.yawRad;
+    } else {
+      // Manual mode: ZERO automatic left/right steering or centering.
+      // World heading changes ONLY when the user actively presses Left or Right.
+      const turnDir = Math.abs(this.v) < 0.05 ? 1 : Math.sign(this.v);
+      const yawRate = 0.95 + Math.min(1.1, Math.abs(this.v) * 1.35);
+      const dYawRate = -this.steerCmd * turnDir * yawRate;
+      this.headingYaw += dYawRate * dt;
+      // Turning lateral acceleration drives realistic sand sloshing in the box
+      accelLat = this.v * dYawRate;
+
+      const relYaw = this.headingYaw - _centerSample.yawRad;
+      const ds = this.v * Math.cos(relYaw) * dt;
+      const dd = -this.v * Math.sin(relYaw) * dt;
+      this.s = THREE.MathUtils.clamp(this.s + ds, 0.15, TOTAL_TRACK_S - 0.18);
+      this.d += dd;
+      this.vLat = 0;
+
+      // Clamp gently against outer raised curbs without auto-centering or steering
+      if (Math.abs(this.d) > maxD) {
+        this.d = Math.sign(this.d) * maxD;
+        this.v *= 0.96;
+      }
+    }
+
+    if (this.autopilot && Math.abs(this.d) > maxD) {
       this.d = Math.sign(this.d) * maxD;
       this.vLat = 0;
       this.v *= 0.96;
@@ -957,6 +1044,13 @@ export class SandroverEngine {
     _gravLocal.crossVectors(_tmpVec, _normLocal).normalize();
     _matBasis.makeBasis(_tmpVec, _normLocal, _gravLocal);
     _targetQuat.setFromRotationMatrix(_matBasis);
+    // In Manual mode orient by true world heading relative to track (no auto-turning on curves);
+    // in Auto mode add only a subtle steering visual yaw.
+    const bodyRelYaw = this.autopilot
+      ? -this.steerCmd * 0.1
+      : this.headingYaw - _centerSample.yawRad;
+    this.steerYawQuat.setFromAxisAngle(this.steerUpAxis, bodyRelYaw);
+    _targetQuat.multiply(this.steerYawQuat);
     this.rover.root.quaternion.copy(_targetQuat);
 
     // Local gravity & normal directions for 3D Force Vectors overlay
@@ -966,7 +1060,7 @@ export class SandroverEngine {
 
     this.rover.updateVisuals(
       this.wheelSpinRad,
-      this.steerCmd,
+      -this.steerCmd,
       this.sandRemainingG,
       this.sloshPitch,
       this.sloshRoll,
